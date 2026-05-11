@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soccer Code Quest</title>
+  <style>
+    :root { --grass:#3fa34d; --sky:#dff2ff; --line:#ffffff; --ball:#111; }
+    body { margin:0; font-family: 'Trebuchet MS', sans-serif; background:linear-gradient(var(--sky), #bfe7ff); color:#123; }
+    .wrap{max-width:980px;margin:0 auto;padding:16px;}
+    h1{margin:6px 0 2px;} .subtitle{margin-top:0;}
+    .layout{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;}
+    #field{width:100%;aspect-ratio:4/3;background:var(--grass);border:8px solid #2f7f39;position:relative;border-radius:14px;box-shadow:inset 0 0 0 4px var(--line);overflow:hidden;}
+    #field::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:4px;background:var(--line);transform:translateX(-50%);} 
+    .goal{position:absolute;right:0;top:35%;width:10%;height:30%;border:4px solid var(--line);border-right:none;border-radius:8px 0 0 8px;}
+    .ball{position:absolute;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff 0 35%,#ddd 36% 48%,#000 49% 58%,#fff 59%);left:8%;top:46%;transition:left .35s linear, top .35s linear;}
+    .coach{margin:10px 0;font-size:1.05rem;background:#fff6c9;padding:10px;border-radius:10px;}
+    textarea{width:100%;height:170px;border-radius:10px;border:2px solid #85a;padding:10px;font-family:monospace;font-size:1rem;}
+    button{margin-top:10px;padding:10px 14px;border:none;border-radius:8px;background:#1462d1;color:#fff;font-weight:700;cursor:pointer;}
+    button:hover{filter:brightness(1.08)}
+    .panel{background:#ffffffdd;padding:12px;border-radius:12px;box-shadow:0 3px 12px #0002;}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .chip{background:#e8f0ff;border:1px solid #9bc0ff;padding:4px 8px;border-radius:999px;font-size:.9rem;cursor:pointer}
+    #output{min-height:80px;background:#0f1720;color:#c9f8d1;border-radius:10px;padding:8px;white-space:pre-wrap;font-family:monospace}
+    .score{display:flex;gap:14px;font-weight:bold;margin:6px 0}
+    @media (max-width: 860px){.layout{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>⚽ Soccer Code Quest</h1>
+    <p class="subtitle">Help the ball score goals by writing simple code commands!</p>
+    <div class="score"><span id="level">Level: 1</span><span id="goals">Goals: 0</span><span id="stars">Stars: ⭐⭐⭐</span></div>
+    <div class="layout">
+      <section class="panel">
+        <div id="field">
+          <div class="goal"></div>
+          <div id="ball" class="ball"></div>
+        </div>
+        <p class="coach" id="coach"></p>
+      </section>
+      <section class="panel">
+        <label for="code"><strong>Your code (one command per line):</strong></label>
+        <textarea id="code">move(2)
+up(1)
+move(3)</textarea>
+        <div class="chips">
+          <span class="chip" data-cmd="move(1)">move(1)</span>
+          <span class="chip" data-cmd="move(2)">move(2)</span>
+          <span class="chip" data-cmd="up(1)">up(1)</span>
+          <span class="chip" data-cmd="down(1)">down(1)</span>
+          <span class="chip" data-cmd="kick()">kick()</span>
+          <span class="chip" data-cmd="repeat(2){\nmove(1)\n}">repeat(2){...}</span>
+        </div>
+        <button id="run">Run My Code ▶</button>
+        <h3>Console</h3>
+        <div id="output"></div>
+      </section>
+    </div>
+  </div>
+<script>
+(() => {
+  const ball = document.getElementById('ball');
+  const coach = document.getElementById('coach');
+  const out = document.getElementById('output');
+  const codeBox = document.getElementById('code');
+  const goalsEl = document.getElementById('goals');
+  const levelEl = document.getElementById('level');
+  const starsEl = document.getElementById('stars');
+  let goals = 0, level = 1;
+  const levels = [
+    {start:[8,46], target:[84,35], msg:'Level 1: Get to goal! Try move and up/down.'},
+    {start:[8,20], target:[84,50], msg:'Level 2: Ball starts high. Use down() then move()!'},
+    {start:[8,60], target:[84,25], msg:'Level 3: Use repeat() to make shorter code!'}
+  ];
+  let pos = {x:8,y:46};
+
+  function setBall(x,y){ pos.x=Math.max(2,Math.min(92,x)); pos.y=Math.max(5,Math.min(86,y)); ball.style.left=pos.x+'%'; ball.style.top=pos.y+'%'; }
+  function loadLevel(){ const l=levels[level-1]||levels[0]; setBall(l.start[0],l.start[1]); coach.textContent=l.msg; levelEl.textContent='Level: '+level; }
+  function starsFor(lines){ const s = lines<=3 ? '⭐⭐⭐' : lines<=5 ? '⭐⭐' : '⭐'; starsEl.textContent='Stars: '+s; }
+  function say(msg){ out.textContent += msg + '\n'; }
+
+  function expandRepeats(code){
+    return code.replace(/repeat\((\d+)\)\s*\{([\s\S]*?)\}/g, (_,n,block) => Array.from({length:+n},()=>block.trim()).join('\n'));
+  }
+
+  async function run(){
+    out.textContent='';
+    let code = expandRepeats(codeBox.value.trim());
+    const lines = code.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+    starsFor(lines.length);
+    for(const line of lines){
+      if(/^move\((\d+)\)$/.test(line)){ setBall(pos.x + Number(line.match(/\d+/)[0])*8, pos.y); say('➡ move'); }
+      else if(/^up\((\d+)\)$/.test(line)){ setBall(pos.x, pos.y - Number(line.match(/\d+/)[0])*8); say('⬆ up'); }
+      else if(/^down\((\d+)\)$/.test(line)){ setBall(pos.x, pos.y + Number(line.match(/\d+/)[0])*8); say('⬇ down'); }
+      else if(/^kick\(\)$/.test(line)){ setBall(pos.x+5,pos.y); say('🥅 KICK!'); }
+      else { say('❌ I do not know: '+line); return; }
+      await new Promise(r=>setTimeout(r,380));
+    }
+    const t=levels[level-1].target;
+    const goal = Math.abs(pos.x-t[0])<=8 && Math.abs(pos.y-t[1])<=10;
+    if(goal){
+      goals++; goalsEl.textContent='Goals: '+goals; say('🎉 GOAL! Great coding!');
+      if(level < levels.length){ level++; setTimeout(loadLevel, 900); }
+      else { say('🏆 You finished all levels!'); }
+    } else {
+      say('Try again! Hint: reach x≈'+t[0]+' y≈'+t[1]);
+    }
+  }
+
+  document.getElementById('run').addEventListener('click', run);
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click',()=>{ codeBox.value += (codeBox.value.trim()?"\n":"") + c.dataset.cmd; }));
+  loadLevel();
+})();
+</script>
+</body>
+</html>
